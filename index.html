@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aziz AI</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: auto;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+        }
+
+        .top-buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 8px;
+            background: black;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 8px;
+            margin-top: 8px;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        .section {
+            margin-top: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .card p {
+            margin: 8px 0;
+        }
+
+        .title {
+            font-weight: bold;
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .muted {
+            color: #555;
+        }
+
+        .output-box {
+            white-space: pre-wrap;
+            line-height: 1.5;
+        }
+
+        .success {
+            color: green;
+            font-weight: bold;
+        }
+
+        .warning {
+            color: #b26a00;
+            font-weight: bold;
+        }
+
+        .error {
+            color: red;
+            font-weight: bold;
+        }
+
+        .small {
+            font-size: 13px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📧 Aziz AI</h1>
+
+        <div class="top-buttons">
+            <button onclick="loadEmails()">Load Emails</button>
+            <button onclick="loadSummary()">Summary</button>
+            <button onclick="loadCalendar()">Calendar</button>
+        </div>
+
+        <div id="emails" class="section">
+            <div class="title">Emails</div>
+        </div>
+
+        <div id="summary" class="section">
+            <div class="title">Summary</div>
+        </div>
+
+        <div id="reply" class="section">
+            <div class="title">Suggested Reply</div>
+        </div>
+
+        <div id="draft" class="section">
+            <div class="title">Draft Status</div>
+        </div>
+
+        <div id="sendPreview" class="section">
+            <div class="title">Send Preview</div>
+        </div>
+
+        <div id="calendar" class="section">
+            <div class="title">Calendar</div>
+        </div>
+    </div>
+
+    <script>
+        let currentSendId = null;
+
+        async function loadEmails() {
+            const res = await fetch('/emails');
+            const data = await res.json();
+
+            let html = `<div class="title">Emails</div>`;
+
+            if (!data.emails || data.emails.length === 0) {
+                html += `<div class="card">No emails found.</div>`;
+            } else {
+                data.emails.forEach((email, index) => {
+                    html += `
+                        <div class="card">
+                            <p><strong>From:</strong> ${escapeHtml(email.from)}</p>
+                            <p><strong>Subject:</strong> ${escapeHtml(email.subject)}</p>
+                            <p class="muted">${escapeHtml(email.snippet)}</p>
+
+                            <button onclick="replyEmail(${index})">Reply</button>
+                            <button onclick="createDraft(${index})">Draft</button>
+                            <button onclick="prepareSend(${index})">Prepare Send</button>
+                        </div>
+                    `;
+                });
+            }
+
+            document.getElementById("emails").innerHTML = html;
+        }
+
+        async function loadSummary() {
+            const res = await fetch('/summary');
+            const data = await res.json();
+
+            document.getElementById("summary").innerHTML = `
+                <div class="title">Summary</div>
+                <div class="card output-box">${escapeHtml(data.summary || "No summary available.")}</div>
+            `;
+        }
+
+        async function replyEmail(index) {
+            const res = await fetch(`/reply?index=${index}`);
+            const data = await res.json();
+
+            if (data.error) {
+                document.getElementById("reply").innerHTML = `
+                    <div class="title">Suggested Reply</div>
+                    <div class="card error">${escapeHtml(data.error)}</div>
+                `;
+                return;
+            }
+
+            document.getElementById("reply").innerHTML = `
+                <div class="title">Suggested Reply</div>
+                <div class="card output-box">
+                    <strong>Original Email:</strong><br><br>
+                    ${escapeHtml(data.original_email)}<br><br>
+                    <strong>Suggested Reply:</strong><br><br>
+                    ${escapeHtml(data.suggested_reply)}
+                </div>
+            `;
+        }
+
+        async function createDraft(index) {
+            const res = await fetch(`/draft?index=${index}`);
+            const data = await res.json();
+
+            if (data.error) {
+                document.getElementById("draft").innerHTML = `
+                    <div class="title">Draft Status</div>
+                    <div class="card error">${escapeHtml(data.error)}</div>
+                `;
+                return;
+            }
+
+            document.getElementById("draft").innerHTML = `
+                <div class="title">Draft Status</div>
+                <div class="card output-box">
+                    <div class="success">Draft created successfully</div><br>
+                    <strong>To:</strong> ${escapeHtml(data.to)}<br>
+                    <strong>Subject:</strong> ${escapeHtml(data.subject)}<br>
+                    <strong>Draft ID:</strong> ${escapeHtml(data.draft_id || "")}<br><br>
+                    <strong>Draft Reply:</strong><br><br>
+                    ${escapeHtml(data.reply)}
+                </div>
+            `;
+        }
+
+        async function prepareSend(index) {
+            const res = await fetch(`/prepare_send?index=${index}`);
+            const data = await res.json();
+
+            if (data.error) {
+                document.getElementById("sendPreview").innerHTML = `
+                    <div class="title">Send Preview</div>
+                    <div class="card error">${escapeHtml(data.error)}</div>
+                `;
+                return;
+            }
+
+            currentSendId = data.send_id;
+
+            document.getElementById("sendPreview").innerHTML = `
+                <div class="title">Send Preview</div>
+                <div class="card output-box">
+                    <div class="warning">Ready to send — review before confirming.</div><br>
+                    <strong>To:</strong> ${escapeHtml(data.to)}<br>
+                    <strong>Subject:</strong> ${escapeHtml(data.subject)}<br>
+                    <strong>Send ID:</strong> ${escapeHtml(data.send_id)}<br><br>
+                    <strong>Body:</strong><br><br>
+                    ${escapeHtml(data.body)}<br><br>
+                    <button onclick="confirmSend()">Confirm Send</button>
+                </div>
+            `;
+        }
+
+        async function confirmSend() {
+            if (!currentSendId) {
+                document.getElementById("sendPreview").innerHTML = `
+                    <div class="title">Send Preview</div>
+                    <div class="card error">No prepared message found.</div>
+                `;
+                return;
+            }
+
+            const res = await fetch(`/confirm_send?send_id=${encodeURIComponent(currentSendId)}`);
+            const data = await res.json();
+
+            if (data.error) {
+                document.getElementById("sendPreview").innerHTML = `
+                    <div class="title">Send Preview</div>
+                    <div class="card error">${escapeHtml(data.error)}</div>
+                `;
+                return;
+            }
+
+            document.getElementById("sendPreview").innerHTML = `
+                <div class="title">Send Preview</div>
+                <div class="card output-box">
+                    <div class="success">${escapeHtml(data.status)}</div>
+                </div>
+            `;
+
+            currentSendId = null;
+        }
+
+        async function loadCalendar() {
+            const res = await fetch('/calendar');
+            const data = await res.json();
+
+            let html = `<div class="title">Calendar</div>`;
+
+            if (!data.events || data.events.length === 0) {
+                html += `<div class="card">No upcoming events found.</div>`;
+            } else {
+                data.events.forEach((event) => {
+                    html += `
+                        <div class="card">
+                            <p><strong>Event:</strong> ${escapeHtml(event.event)}</p>
+                            <p><strong>Time:</strong> ${escapeHtml(event.time)}</p>
+                        </div>
+                    `;
+                });
+            }
+
+            document.getElementById("calendar").innerHTML = html;
+        }
+
+        function escapeHtml(text) {
+            if (text === null || text === undefined) return "";
+            return String(text)
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#039;");
+        }
+    </script>
+</body>
+</html>
